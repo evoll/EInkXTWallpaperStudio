@@ -8,6 +8,9 @@ DEVICE_PROFILES = {
     "Xteink X3 (528×792)": (528, 792),
     "Xteink X4 Classic (480×800)": (480, 800),
     "Xteink X4 Pro (480×800)": (480, 800),
+    # The standard model is advertised as 800×480; presets follow portrait mode.
+    "Metalio E-Ink 4 (480×800)": (480, 800),
+    "Metalio E-Ink 4 Plus (684×1216)": (684, 1216),
     "Custom": (528, 792),
 }
 OUTPUT_MODES = {
