@@ -3,7 +3,7 @@
 .brand{display:inline-flex;align-items:center;gap:.6rem}.brand img{width:28px;height:28px;object-fit:contain;border-radius:6px}
 
 /* Processing parity controls */
-.histogram-panel{margin-top:16px;border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--surface)}.histogram-title{font-size:.82rem;color:var(--muted);margin-bottom:8px}.histogram-panel canvas{display:block;width:100%;height:100px;border-radius:8px;background:#202630}.crop-toggle{display:flex!important;align-items:center;gap:8px}.crop-toggle input{width:auto!important}.field input[type=range]{accent-color:var(--accent)}
+.histogram-panel{margin-top:16px;border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--surface)}.histogram-title{font-size:.82rem;color:var(--muted);margin-bottom:8px}.histogram-panel canvas{display:block;width:100%;height:100px;border-radius:8px;background:#202630}.crop-toggle{display:flex!important;align-items:center;gap:8px}.crop-toggle input{width:auto!important}.focus-toggle{display:flex!important;align-items:center;gap:8px}.focus-toggle input{width:auto!important}.field input[type=range]{accent-color:var(--accent)}
 
 .histogram-panel summary{cursor:pointer;user-select:none}.histogram-panel[open] canvas{margin-top:10px}.language-switch{min-width:64px;font-weight:700}
 
