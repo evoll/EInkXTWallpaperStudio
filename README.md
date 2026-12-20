@@ -8,11 +8,11 @@ A cross-platform desktop and browser-based image preparation tool for E-Ink disp
 
 ## Features
 
-- Device presets for Xteink X3 and X4 variants, Metalio E-Ink 4 (480×800) and Metalio E-Ink 4 Plus (684×1216), custom dimensions, portrait/landscape orientation and crop framing. The desktop preview can place a focus marker on the image, center that point on the output screen, or center the whole image without changing the selected zoom.
+- Device presets for Xteink X3, X4 Classic / Pro, Metalio E-Ink 4 (480×800) and Metalio E-Ink 4 Plus (684×1216), custom dimensions from 32×32 to 4000×4000, portrait/landscape orientation, crop framing and 50–400% zoom. The desktop preview can place a focus marker on the image, center that point on the output screen, or center the whole image without changing the selected zoom.
 - Image adjustment presets, brightness, contrast, gamma, sharpening and dithering (Atkinson default, Floyd–Steinberg, Bayer, Jarvis–Judice–Ninke, Stucki, Burkes and none).
 - Grayscale, Kaleido-like 4096 RGB-value quantization, Spectra 6 palette approximation and full RGB preparation modes.
 - PNG, BMP and CrossPoint PXC export in the desktop application. Check compatibility with your device and firmware before use; color profile names do not guarantee that a physical panel supports that file format.
-- Batch processing and `.xtws` project settings in the desktop application.
+- Batch processing and `.xtws` project files shared by the desktop and web editors.
 - Russian and English desktop UI, with additional translations loaded from `lang/<code>.json`.
 - Static Jekyll website is maintained separately in the `site-app` branch; the desktop application and release workflow live in `main`.
 
@@ -61,7 +61,7 @@ Create `lang/<language-code>.json`. The keys should be canonical English UI stri
 
 ## Web editor
 
-The browser editor is in `[EInkXT Wallpaper Studio](https://evoll.github.io/EInkXTWallpaperStudio/editor.html)` and is served through GitHub Pages. It supports image loading, framing, device dimensions, presets, Atkinson/Floyd/Bayer/Jarvis/Stucki dithering, grayscale and approximate color modes, PNG/BMP/PXC downloads. Export is rendered at full selected dimensions and can take longer for very large custom resolutions. The web editor is an independent implementation; byte-for-byte parity with the desktop engine or original third-party generator is not claimed.
+The browser editor is in `[EInkXT Wallpaper Studio](https://evoll.github.io/EInkXTWallpaperStudio/editor.html)` and is served through GitHub Pages. It supports image loading, framing, device dimensions, presets, Atkinson/Floyd/Bayer/Jarvis/Stucki dithering, grayscale and approximate color modes, PNG/BMP/PXC downloads. Export is rendered at full selected dimensions and can take longer for very large custom resolutions. The web editor is implemented separately but exposes the same image adjustment, framing, output modes, export formats and batch-processing features. `.xtws` project files can be moved between the web and desktop editors. The separate rendering engines may produce small pixel-level differences.
 
 ## Reference
 
