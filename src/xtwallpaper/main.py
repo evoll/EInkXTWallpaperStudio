@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, QPointF, QLocale, QTimer
 from PySide6.QtGui import QPixmap, QAction, QImage, QIcon
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QSizePolicy, QStackedWidget,
     QPushButton, QLabel, QComboBox, QSlider, QFileDialog, QMessageBox, QScrollArea, QCheckBox,
-    QSpinBox, QGroupBox, QSplitter, QProgressDialog, QInputDialog)
+    QSpinBox, QGroupBox, QSplitter, QProgressDialog, QInputDialog, QFrame)
 from .engine import (DEVICE_PROFILES, OUTPUT_MODES, render_image, four_level_dither,
                      histogram_data, source_point_to_screen, screen_point_to_source,
                      centered_offsets)
@@ -68,7 +68,7 @@ class MainWindow(QMainWindow):
         super().__init__(); self.setWindowTitle(f"{APP_NAME} {APP_VERSION}"); self.resize(1280, 850); self.setMinimumSize(1000, 620); self.language_mode = "auto"; self.language = "en"; self.language_code = "en"; self.translations = {}; self.language_files = self._load_language_files(); self.theme_mode = "system"
         self.source = None; self.source_path = None; self.rotation = 0; self.offset_x = 0.; self.offset_y = 0.; self.drag_pos = None; self.flag_point = None
         self.last_render = None; self.dark = False; self.batch_files = []; self.crop_mode_enabled = False; self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(90); self._refresh_timer.timeout.connect(self._render_preview)
-        self._build_ui(); self._theme(); self._set_combo_language_data(); self.apply_language(); self.statusBar().showMessage(self.tr_text("Локальная обработка — изображения не отправляются в сеть"))
+        self._build_ui(); self._apply_preset_baseline(self.combo_value(self.preset)); self._theme(); self._set_combo_language_data(); self.apply_language(); self.statusBar().showMessage(self.tr_text("Локальная обработка — изображения не отправляются в сеть"))
 
     def _build_ui(self):
         file_menu = self.menuBar().addMenu("Файл"); self.file_menu = file_menu
@@ -103,17 +103,17 @@ class MainWindow(QMainWindow):
         splitter.addWidget(scroll)
         device_group = QGroupBox("Устройство и кадрирование"); form = QFormLayout(device_group); form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow); form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows); form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter); form.setHorizontalSpacing(6); form.setVerticalSpacing(6)
         self.device = QComboBox(); self.device.setMaximumWidth(300); self.device.addItems(DEVICE_PROFILES); self.device.currentIndexChanged.connect(self.device_changed); form.addRow("Профиль", self.device)
-        customrow = QHBoxLayout(); customrow.setContentsMargins(0, 0, 0, 0); customrow.setSpacing(4); self.custom_w = QSpinBox(); self.custom_w.setRange(64, 3000); self.custom_w.setValue(528); self.custom_w.setMinimumWidth(58); self.custom_w.setMaximumWidth(86); self.custom_h = QSpinBox(); self.custom_h.setRange(64, 4000); self.custom_h.setValue(792); self.custom_h.setMinimumWidth(58); self.custom_h.setMaximumWidth(86)
+        customrow = QHBoxLayout(); customrow.setContentsMargins(0, 0, 0, 0); customrow.setSpacing(4); self.custom_w = QSpinBox(); self.custom_w.setRange(32, 4000); self.custom_w.setValue(528); self.custom_w.setMinimumWidth(58); self.custom_w.setMaximumWidth(86); self.custom_h = QSpinBox(); self.custom_h.setRange(32, 4000); self.custom_h.setValue(792); self.custom_h.setMinimumWidth(58); self.custom_h.setMaximumWidth(86)
         self.custom_w.valueChanged.connect(self.refresh); self.custom_h.valueChanged.connect(self.refresh); customrow.addWidget(QLabel("Width")); customrow.addWidget(self.custom_w, 1); customrow.addWidget(QLabel("Height")); customrow.addWidget(self.custom_h, 1); form.addRow("Custom size", customrow)
         self.orientation = QComboBox(); self.orientation.setMaximumWidth(300); self.orientation.addItems(["Портрет", "Альбомная"]); self.orientation.currentIndexChanged.connect(self.refresh); form.addRow("Ориентация", self.orientation)
-        self.fit = QComboBox(); self.fit.setMaximumWidth(300); self.fit.addItems(["Cover", "Fit (white bars)", "Fit (black bars)"]); self.fit.currentIndexChanged.connect(self.refresh); form.addRow("Масштабирование", self.fit)
+        self.fit = QComboBox(); self.fit.setMaximumWidth(300); self.fit.addItems(["Cover", "Fit (white bars)", "Fit (black bars)"]); self.fit.currentIndexChanged.connect(self.fit_changed); form.addRow("Масштабирование", self.fit)
         row = QHBoxLayout(); rot = QPushButton("↻ Повернуть 90°"); rot.clicked.connect(self.rotate); center = QPushButton("Центрировать изображение"); center.clicked.connect(self.center_crop); row.addWidget(rot); row.addWidget(center); form.addRow(row)
         self.flag_mode = QCheckBox("Установить точку-флаг"); self.flag_mode.setChecked(False); self.flag_mode.toggled.connect(self.set_flag_mode); form.addRow(self.flag_mode)
         flag_row = QHBoxLayout(); self.center_flag_button = QPushButton("Центрировать точку-флаг"); self.center_flag_button.clicked.connect(self.center_flag_point); self.center_flag_button.setEnabled(False); flag_row.addWidget(self.center_flag_button); self.clear_flag_button = QPushButton("Сбросить точку-флаг"); self.clear_flag_button.clicked.connect(self.clear_flag_point); self.clear_flag_button.setEnabled(False); flag_row.addWidget(self.clear_flag_button); form.addRow(flag_row)
         reset_frame = QPushButton("Сбросить кадрирование"); reset_frame.clicked.connect(self.reset_framing); form.addRow(reset_frame); self.crop_mode = QCheckBox("Enable crop / framing"); self.crop_mode.setChecked(False); self.crop_mode.toggled.connect(self.set_crop_mode); form.addRow(self.crop_mode); root.addWidget(device_group)
         adjust = QGroupBox("Обработка"); af = QFormLayout(adjust)
         self.sliders = {}
-        for key, title, low, high, default in [("zoom","Масштаб, %",50,400,100),("brightness","Яркость",-100,100,0),("contrast","Контраст",-100,100,0),("gamma","Гамма, %",30,300,100),("sharpness","Резкость",0,150,0),("noise_reduction","Подавление шума",0,100,0)]:
+        for key, title, low, high, default in [("zoom","Масштаб, %",50,400,100),("brightness","Яркость",-100,100,0),("contrast","Контраст",-100,100,0),("gamma","Гамма, %",20,300,100),("sharpness","Резкость",0,100,0),("noise_reduction","Подавление шума",0,100,0)]:
             s = QSlider(Qt.Orientation.Horizontal); s.setRange(low, high); s.setValue(default); s.valueChanged.connect(self.refresh); self.sliders[key] = s
             label = QLabel(str(default)); s.valueChanged.connect(lambda v, l=label: l.setText(str(v)))
             line = QHBoxLayout(); line.addWidget(s, 1); line.addWidget(label); af.addRow(title, line)
@@ -123,12 +123,14 @@ class MainWindow(QMainWindow):
         reset = QPushButton("Сбросить обработку"); reset.clicked.connect(self.reset_adjustments); af.addRow(reset); root.addWidget(adjust)
         out_group = QGroupBox("Экспорт и проект"); of = QVBoxLayout(out_group)
         bmp = QPushButton("Export BMP (selected output mode)"); bmp.clicked.connect(lambda: self.export_one("BMP")); of.addWidget(bmp)
+        bmp24 = QPushButton("Export BMP (24-bit RGB)"); bmp24.clicked.connect(lambda: self.export_one("BMP24")); of.addWidget(bmp24)
         png = QPushButton("Export PNG (selected output mode)"); png.clicked.connect(lambda: self.export_one("PNG")); of.addWidget(png)
         pxc = QPushButton("Export PXC (CrossPoint 2bpp)"); pxc.clicked.connect(lambda: self.export_one("PXC")); of.addWidget(pxc)
         batch = QPushButton("Batch process images…"); batch.clicked.connect(self.batch_export); of.addWidget(batch)
         savep = QPushButton("Сохранить проект (.xtws)…"); savep.clicked.connect(self.save_project); of.addWidget(savep); root.addWidget(out_group); root.addStretch()
         right = QWidget(); rv = QVBoxLayout(right); heading = QHBoxLayout(); heading.addWidget(QLabel("ПРЕДПРОСМОТР РЕЗУЛЬТАТА")); heading.addStretch()
-        self.hist_check = QCheckBox("Гистограмма"); self.hist_check.stateChanged.connect(self.refresh); heading.addWidget(self.hist_check); rv.addLayout(heading)
+        self.hist_check = QCheckBox("Гистограмма"); self.hist_check.stateChanged.connect(self.refresh); heading.addWidget(self.hist_check)
+        self.preview_bezel = QComboBox(); self.preview_bezel.addItem("No bezel", "none"); self.preview_bezel.addItem("Black bezel", "black"); self.preview_bezel.addItem("White bezel", "white"); self.preview_bezel.setCurrentIndex(1); self.preview_bezel.currentIndexChanged.connect(self.apply_preview_bezel); heading.addWidget(self.preview_bezel); rv.addLayout(heading)
         self.preview_stack = QStackedWidget()
         empty = QWidget(); empty_layout = QVBoxLayout(empty); empty_layout.addStretch(1)
         self.empty_prompt = QLabel("Open an image from File menu, or click below"); self.empty_prompt.setAlignment(Qt.AlignmentFlag.AlignCenter); empty_layout.addWidget(self.empty_prompt)
@@ -137,7 +139,8 @@ class MainWindow(QMainWindow):
         self.preview = QLabel(); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter); self.preview.setMinimumSize(160, 180); self.preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored); self.preview.setStyleSheet("border:1px solid #525966;border-radius:12px;")
         self.preview.mousePressEvent = self.mouse_down; self.preview.mouseMoveEvent = self.mouse_move; self.preview.mouseReleaseEvent = self.mouse_up; self.preview.wheelEvent = self.wheel
         self.preview_stack.addWidget(self.preview); self.preview_stack.setCurrentWidget(empty)
-        rv.addWidget(self.preview_stack, 1); self.histogram = QLabel(); self.histogram.setFixedHeight(95); self.histogram.setAlignment(Qt.AlignmentFlag.AlignCenter); rv.addWidget(self.histogram); self.histogram.hide(); splitter.addWidget(right); splitter.setChildrenCollapsible(False); splitter.setSizes([420, 830]); splitter.setStretchFactor(0, 0); splitter.setStretchFactor(1, 1); splitter.setHandleWidth(5)
+        self.preview_frame=QFrame(); self.preview_frame_layout=QVBoxLayout(self.preview_frame); self.preview_frame_layout.setContentsMargins(0,0,0,0); self.preview_frame_layout.addWidget(self.preview_stack); self.apply_preview_bezel()
+        rv.addWidget(self.preview_frame, 1); self.histogram = QLabel(); self.histogram.setFixedHeight(95); self.histogram.setAlignment(Qt.AlignmentFlag.AlignCenter); rv.addWidget(self.histogram); self.histogram.hide(); splitter.addWidget(right); splitter.setChildrenCollapsible(False); splitter.setSizes([420, 830]); splitter.setStretchFactor(0, 0); splitter.setStretchFactor(1, 1); splitter.setHandleWidth(5)
         self.setAcceptDrops(True)
 
     def _load_language_files(self):
@@ -286,6 +289,11 @@ class MainWindow(QMainWindow):
             w,h=DEVICE_PROFILES[self.combo_value(self.device)]; self.custom_w.blockSignals(True); self.custom_h.blockSignals(True); self.custom_w.setValue(w); self.custom_h.setValue(h); self.custom_w.blockSignals(False); self.custom_h.blockSignals(False)
         self.refresh()
     def rotate(self): self.rotation=(self.rotation+90)%360; self.refresh()
+    def fit_changed(self):
+        if self.combo_value(self.fit) == "Cover":
+            self.sliders["zoom"].setValue(100)
+            self.offset_x = self.offset_y = 0
+        self.refresh()
     def center_crop(self):
         """Center the image on the selected output screen without changing zoom."""
         self.offset_x, self.offset_y = centered_offsets(self.settings())
@@ -438,6 +446,19 @@ class MainWindow(QMainWindow):
         self.crop_mode_enabled = bool(enabled)
         if not self.flag_mode.isChecked():
             self.preview.setCursor(Qt.CursorShape.OpenHandCursor if enabled else Qt.CursorShape.ArrowCursor)
+    def apply_preview_bezel(self, *_):
+        if not hasattr(self, "preview_frame"):
+            return
+        bezel = {"No bezel":"none", "Black bezel":"black", "White bezel":"white"}.get(self.combo_value(self.preview_bezel), "black")
+        if bezel == "black":
+            self.preview_frame_layout.setContentsMargins(14, 14, 14, 14)
+            self.preview_frame.setStyleSheet("QFrame { background: #11151b; border: 1px solid #303741; border-radius: 20px; }")
+        elif bezel == "white":
+            self.preview_frame_layout.setContentsMargins(14, 14, 14, 14)
+            self.preview_frame.setStyleSheet("QFrame { background: #eef0f3; border: 1px solid #c9cdd3; border-radius: 20px; }")
+        else:
+            self.preview_frame_layout.setContentsMargins(0, 0, 0, 0)
+            self.preview_frame.setStyleSheet("QFrame { background: transparent; border: none; }")
     def mouse_down(self,event):
         if self.flag_mode.isChecked() and self.source is not None:
             screen_width, screen_height = self.current_size()
@@ -476,8 +497,8 @@ class MainWindow(QMainWindow):
 
     def export_one(self,fmt):
         if self.source is None: QMessageBox.information(self,self.tr_text("Export"),self.tr_text("Open an image first.")); return
-        ext=fmt.lower(); default=Path(self.source_path or "wallpaper").stem+f".{ext}"
-        filters={"BMP":"BMP image (*.bmp)","PNG":"PNG image (*.png)","PXC":"CrossPoint PXC (*.pxc)"}
+        ext="bmp" if fmt=="BMP24" else fmt.lower(); default=Path(self.source_path or "wallpaper").stem+f".{ext}"
+        filters={"BMP":"BMP image (*.bmp)","BMP24":"24-bit RGB BMP image (*.bmp)","PNG":"PNG image (*.png)","PXC":"CrossPoint PXC (*.pxc)"}
         path,_=QFileDialog.getSaveFileName(self,self.tr_text("Export image"),default,filters[fmt])
         if not path:return
         if not Path(path).suffix: path += f".{ext}"
@@ -488,6 +509,8 @@ class MainWindow(QMainWindow):
             elif fmt == "PNG":
                 from .formats import save_png_for_mode
                 save_png_for_mode(img, path, self.combo_value(self.output_mode))
+            elif fmt == "BMP24":
+                img.convert("RGB").save(path, format="BMP")
             else:
                 mode=self.combo_value(self.output_mode)
                 if mode == "4 gray levels":
@@ -503,7 +526,36 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(self.tr_text("Saved: ") + path)
         except Exception as e: QMessageBox.critical(self,self.tr_text("Export error"),str(e))
     def project_data(self):
-        d=self.settings(); d["size"]=list(d["size"]); d.update({"version":2,"device":self.combo_value(self.device),"orientation":self.combo_value(self.orientation),"source_path":self.source_path,"preset":self.combo_value(self.preset),"flag_point":list(self.flag_point) if self.flag_point is not None else None}); return d
+        profile = self.combo_value(self.device)
+        device_ids = {
+            "Xteink X3 (528×792)": "x3",
+            "Xteink X4 Classic / Pro (480×800)": "x4",
+            "Metalio E-Ink 4 (480×800)": "metalio4",
+            "Metalio E-Ink 4 Plus (684×1216)": "metalio4plus",
+            "Custom": "custom",
+        }
+        preset_ids = {"Custom":"custom", "Photo (balanced)":"photo", "Portrait / faces":"portrait", "Landscape / scenery":"landscape", "Punchy B&W":"punchy", "Line art / manga":"lineart", "Text / screenshot":"text", "Soft / faded":"soft"}
+        dither_ids = {"Atkinson":"atkinson", "Floyd–Steinberg":"floyd", "Bayer 4×4":"bayer", "Jarvis–Judice–Ninke":"jarvis", "Stucki":"stucki", "Burkes":"burkes", "None":"none"}
+        mode_ids = {"4 gray levels":"4", "16 gray levels":"16", "256 gray levels (8-bit PNG)":"256", "Kaleido 4096 colors (12-bit RGB)":"kaleido", "Spectra 6 palette":"spectra6", "Full-color RGB (Gallery 3 / generic)":"rgb"}
+        base_size = DEVICE_PROFILES[profile] if profile != "Custom" else (self.custom_w.value(), self.custom_h.value())
+        output_w, output_h = self.current_size()
+        d = self.settings()
+        return {
+            "app": "EInkXTWallpaperStudio", "formatVersion": 2,
+            "device": device_ids.get(profile, "custom"), "width": int(base_size[0]), "height": int(base_size[1]),
+            "orientation": "landscape" if self.orientation.currentIndex() else "portrait",
+            "fit": {"Cover":"cover", "Fit (white bars)":"white", "Fit (black bars)":"black"}.get(d["fit_mode"], "cover"),
+            "rotation": int(self.rotation), "zoom": self.sliders["zoom"].value()/100,
+            "dx": self.offset_x * base_size[0] / max(1, output_w), "dy": self.offset_y * base_size[1] / max(1, output_h),
+            "cropEnabled": self.crop_mode_enabled,
+            "flagPoint": {"x":self.flag_point[0], "y":self.flag_point[1]} if self.flag_point is not None else None,
+            "bezel": {"No bezel":"none", "Black bezel":"black", "White bezel":"white"}.get(self.combo_value(self.preview_bezel), "black"),
+            "preset": preset_ids.get(self.combo_value(self.preset), "custom"),
+            "brightness": self.sliders["brightness"].value(), "contrast": self.sliders["contrast"].value(),
+            "gamma": self.sliders["gamma"].value()/100, "sharp": self.sliders["sharpness"].value(),
+            "noise": self.sliders["noise_reduction"].value(), "dither": dither_ids.get(self.combo_value(self.dither), "atkinson"),
+            "mode": mode_ids.get(self.combo_value(self.output_mode), "4"), "sourcePath": self.source_path,
+        }
     def save_project(self):
         path,_=QFileDialog.getSaveFileName(self,self.tr_text("Сохранить проект"),"wallpaper.xtws","EInkXT Wallpaper Studio project (*.xtws *.json)")
         if path:
@@ -513,12 +565,45 @@ class MainWindow(QMainWindow):
         path,_=QFileDialog.getOpenFileName(self,self.tr_text("Загрузить проект"),"","EInkXT Wallpaper Studio project (*.xtws *.json)")
         if not path:return
         try:
-            d=json.loads(Path(path).read_text(encoding="utf-8")); self.set_combo_value(self.device, d.get("device","Custom")); self.set_combo_value(self.orientation, d.get("orientation","Портрет")); size=d.get("size",[528,792]); self.custom_w.setValue(int(size[0])); self.custom_h.setValue(int(size[1])); self.set_combo_value(self.fit, d.get("fit_mode","Cover")); self.rotation=int(d.get("rotation",0)); self.offset_x=float(d.get("offset_x",0)); self.offset_y=float(d.get("offset_y",0)); self.set_combo_value(self.dither, d.get("dither","Atkinson")); self.set_combo_value(self.output_mode, d.get("output_mode", "4 gray levels")); self.set_combo_value(self.preset, d.get("preset","Пользовательский"))
-            for k,s in self.sliders.items():
-                if k in d:s.setValue(int(d[k]))
-            src=d.get("source_path")
+            d=json.loads(Path(path).read_text(encoding="utf-8"))
+            shared = d.get("app") == "EInkXTWallpaperStudio" and ("formatVersion" in d or "width" in d)
+            if shared:
+                device_names={"x3":"Xteink X3 (528×792)", "x4":"Xteink X4 Classic / Pro (480×800)", "metalio4":"Metalio E-Ink 4 (480×800)", "metalio4plus":"Metalio E-Ink 4 Plus (684×1216)", "custom":"Custom"}
+                preset_names={"custom":"Custom", "photo":"Photo (balanced)", "portrait":"Portrait / faces", "landscape":"Landscape / scenery", "punchy":"Punchy B&W", "lineart":"Line art / manga", "text":"Text / screenshot", "soft":"Soft / faded"}
+                dither_names={"atkinson":"Atkinson", "floyd":"Floyd–Steinberg", "bayer":"Bayer 4×4", "jarvis":"Jarvis–Judice–Ninke", "stucki":"Stucki", "burkes":"Burkes", "none":"None"}
+                mode_names={"4":"4 gray levels", "16":"16 gray levels", "256":"256 gray levels (8-bit PNG)", "kaleido":"Kaleido 4096 colors (12-bit RGB)", "spectra6":"Spectra 6 palette", "rgb":"Full-color RGB (Gallery 3 / generic)"}
+                device=device_names.get(d.get("device"), "Custom")
+                orientation="Альбомная" if d.get("orientation")=="landscape" else "Портрет"
+                base_w=int(d.get("width",528)); base_h=int(d.get("height",792))
+                fit={"cover":"Cover", "white":"Fit (white bars)", "black":"Fit (black bars)"}.get(d.get("fit"), "Cover")
+                preset=preset_names.get(d.get("preset"), "Custom")
+                dither=dither_names.get(d.get("dither"), "Atkinson")
+                mode=mode_names.get(d.get("mode"), "4 gray levels")
+                self.set_combo_value(self.device, device); self.set_combo_value(self.orientation, orientation)
+                self.custom_w.setValue(base_w); self.custom_h.setValue(base_h); self.set_combo_value(self.fit, fit)
+                self.rotation=int(d.get("rotation",0)); self.sliders["zoom"].setValue(round(float(d.get("zoom",1))*100))
+                output_w,output_h=(base_h,base_w) if orientation=="Альбомная" else (base_w,base_h)
+                self.offset_x=float(d.get("dx",0))*output_w/max(1,base_w); self.offset_y=float(d.get("dy",0))*output_h/max(1,base_h)
+                self.crop_mode.setChecked(bool(d.get("cropEnabled",False)))
+                self.set_combo_value(self.dither,dither); self.set_combo_value(self.output_mode,mode); self.set_combo_value(self.preset,preset)
+                self.set_combo_value(self.preview_bezel,{"none":"No bezel", "black":"Black bezel", "white":"White bezel"}.get(d.get("bezel"),"Black bezel"))
+                for key,source_key in (("brightness","brightness"),("contrast","contrast"),("gamma","gamma"),("sharpness","sharp"),("noise_reduction","noise")):
+                    if source_key in d:self.sliders[key].setValue(round(float(d[source_key])*(100 if key=="gamma" else 1)))
+                fp=d.get("flagPoint"); self.flag_point=self._validated_flag_point([fp["x"],fp["y"]]) if isinstance(fp,dict) and "x" in fp and "y" in fp else None
+            else:
+                legacy_device=d.get("device","Custom")
+                if legacy_device in ("Xteink X4 Classic (480×800)","Xteink X4 Pro (480×800)"): legacy_device="Xteink X4 Classic / Pro (480×800)"
+                self.set_combo_value(self.device,legacy_device); orientation=d.get("orientation","Портрет"); self.set_combo_value(self.orientation,orientation)
+                self.set_combo_value(self.preview_bezel,"Black bezel")
+                size=d.get("size",[528,792]); base_w,base_h=(int(size[1]),int(size[0])) if orientation in ("Альбомная","Landscape") else (int(size[0]),int(size[1]))
+                self.custom_w.setValue(base_w); self.custom_h.setValue(base_h); self.set_combo_value(self.fit,d.get("fit_mode","Cover")); self.rotation=int(d.get("rotation",0))
+                self.offset_x=float(d.get("offset_x",0)); self.offset_y=float(d.get("offset_y",0)); self.set_combo_value(self.dither,d.get("dither","Atkinson")); self.set_combo_value(self.output_mode,d.get("output_mode","4 gray levels")); self.set_combo_value(self.preset,d.get("preset","Custom"))
+                for k,s in self.sliders.items():
+                    if k in d:s.setValue(int(d[k]))
+                self.flag_point=self._validated_flag_point(d.get("flag_point")); self.crop_mode.setChecked(bool(d.get("crop_mode_enabled",False)))
+            src=d.get("sourcePath",d.get("source_path"))
             if src and Path(src).is_file(): self.source=Image.open(src).convert("RGB"); self.source_path=str(src)
-            self.flag_point=self._validated_flag_point(d.get("flag_point")); self.center_flag_button.setEnabled(self.flag_point is not None)
+            self.center_flag_button.setEnabled(self.flag_point is not None)
             self.clear_flag_button.setEnabled(self.flag_point is not None)
             self.refresh()
         except Exception as e: QMessageBox.critical(self,self.tr_text("Ошибка проекта"),str(e))
@@ -541,18 +626,19 @@ class MainWindow(QMainWindow):
         if not files:return
         folder=QFileDialog.getExistingDirectory(self,self.tr_text("Папка для результатов"))
         if not folder:return
-        fmt,ok=QInputDialog.getItem(self,self.tr_text("Export format"),self.tr_text("Format"),["PNG","BMP","PXC"],0,False)
+        fmt,ok=QInputDialog.getItem(self,self.tr_text("Export format"),self.tr_text("Format"),["PNG","BMP","BMP (24-bit RGB)","PXC"],0,False)
         if not ok:return
         settings=self.settings(); progress=QProgressDialog(self.tr_text("Обработка изображений…"),self.tr_text("Отмена"),0,len(files),self); progress.setWindowModality(Qt.WindowModality.WindowModal); done=0; errors=[]
         for i,path in enumerate(files):
             if progress.wasCanceled():break
             try:
                 with Image.open(path) as im: result=render_image(im.convert("RGB"),settings)
-                name=Path(path).stem+f"_wallpaper.{fmt.lower()}"; dest=Path(folder)/name
+                extension="bmp" if fmt.startswith("BMP") else fmt.lower(); name=Path(path).stem+f"_wallpaper.{extension}"; dest=Path(folder)/name
                 if fmt=="PNG":
                     from .formats import save_png_for_mode
                     save_png_for_mode(result, str(dest), settings.get("output_mode", "4 gray levels"))
                 elif fmt=="PXC": self._save_pxc(result, str(dest), settings.get("dither", "Atkinson"))
+                elif fmt=="BMP (24-bit RGB)": result.convert("RGB").save(dest,format="BMP")
                 elif settings.get("output_mode") == "4 gray levels": self._save_indexed_bmp(result, str(dest), [(0,0,0),(85,85,85),(170,170,170),(255,255,255)])
                 else: result.convert("RGB").save(dest,format="BMP")
                 done+=1
