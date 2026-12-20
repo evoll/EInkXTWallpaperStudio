@@ -13,7 +13,7 @@ from .engine import (DEVICE_PROFILES, OUTPUT_MODES, render_image, four_level_dit
                      centered_offsets)
 
 APP_NAME = "EInkXT Wallpaper Studio"
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.5.1"
 PROJECT_WEBSITE = "https://evoll.github.io/EInkXTWallpaperStudio/"
 PROJECT_REPOSITORY = "https://github.com/evoll/EInkXTWallpaperStudio"
 IMAGE_FILTER = "Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff *.gif)"
