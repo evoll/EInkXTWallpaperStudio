@@ -4,7 +4,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PIL import Image
 import numpy as np
-from xtwallpaper.engine import four_level_dither, render_image, histogram_data
+from xtwallpaper.engine import (four_level_dither, render_image, histogram_data,
+                                source_point_to_screen, screen_point_to_source,
+                                centered_offsets)
 
 class EngineTests(unittest.TestCase):
     def test_all_dither_modes_have_four_levels(self):
@@ -65,5 +67,37 @@ class EngineTests(unittest.TestCase):
         spectra = render_image(src, {**base, "output_mode": "Spectra 6 palette"})
         self.assertEqual(spectra.mode, "RGB")
         self.assertLessEqual(len(np.unique(np.asarray(spectra).reshape(-1, 3), axis=0)), 6)
+
+    def test_focus_point_maps_to_and_from_screen_for_every_rotation(self):
+        source_size = (123, 81)
+        for rotation in (0, 90, 180, 270):
+            settings = {"size": (80, 120), "fit_mode": "Cover", "rotation": rotation,
+                        "zoom": 145, "offset_x": 11, "offset_y": -7}
+            source_point = (0.32, 0.71)
+            screen_point = source_point_to_screen(source_size, settings, source_point)
+            round_trip = screen_point_to_source(source_size, settings, screen_point)
+            self.assertIsNotNone(round_trip)
+            self.assertAlmostEqual(round_trip[0], source_point[0], places=7)
+            self.assertAlmostEqual(round_trip[1], source_point[1], places=7)
+
+    def test_focus_point_rejects_output_bars(self):
+        settings = {"size": (100, 100), "fit_mode": "Fit (white bars)", "rotation": 0,
+                    "zoom": 100, "offset_x": 0, "offset_y": 0}
+        # A 200x50 source leaves horizontal blank bars in the square output.
+        self.assertIsNone(screen_point_to_source((200, 50), settings, (50, 5)))
+        self.assertIsNotNone(screen_point_to_source((200, 50), settings, (50, 50)))
+
+    def test_centering_keeps_zoom_and_centers_source_point(self):
+        settings = {"size": (80, 120), "fit_mode": "Cover", "rotation": 90,
+                    "zoom": 175, "offset_x": 19, "offset_y": -8}
+        zoom_before = settings["zoom"]
+        point = (0.32, 0.71)
+        offsets = centered_offsets(settings, (123, 81), point)
+        centered_settings = {**settings, "offset_x": offsets[0], "offset_y": offsets[1]}
+        screen_point = source_point_to_screen((123, 81), centered_settings, point)
+        self.assertAlmostEqual(screen_point[0], settings["size"][0] / 2, delta=0.5)
+        self.assertAlmostEqual(screen_point[1], settings["size"][1] / 2, delta=0.5)
+        self.assertEqual(settings["zoom"], zoom_before)
+        self.assertEqual(centered_offsets(settings), (0.0, 0.0))
 
 if __name__ == "__main__": unittest.main()

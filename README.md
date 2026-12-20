@@ -8,7 +8,7 @@ A cross-platform desktop and browser-based image preparation tool for E-Ink disp
 
 ## Features
 
-- Device presets for Xteink X3 and X4 variants, custom dimensions, portrait/landscape orientation and crop framing.
+- Device presets for Xteink X3 and X4 variants, custom dimensions, portrait/landscape orientation and crop framing. The desktop preview can place a focus marker on the image, center that point on the output screen, or center the whole image without changing the selected zoom.
 - Image adjustment presets, brightness, contrast, gamma, sharpening and dithering (Atkinson default, Floyd–Steinberg, Bayer, Jarvis–Judice–Ninke, Stucki, Burkes and none).
 - Grayscale, Kaleido-like 4096 RGB-value quantization, Spectra 6 palette approximation and full RGB preparation modes.
 - PNG, BMP and CrossPoint PXC export in the desktop application. Check compatibility with your device and firmware before use; color profile names do not guarantee that a physical panel supports that file format.
