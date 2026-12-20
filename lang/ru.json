@@ -112,5 +112,11 @@
   "Center image": "Центрировать изображение",
   "Center focus point": "Центрировать точку-флаг",
   "Set focus point": "Установить точку-флаг",
-  "Clear focus point": "Сбросить точку-флаг"
+  "Clear focus point": "Сбросить точку-флаг",
+  "Export BMP (24-bit RGB)": "Экспорт BMP (24-бит RGB)",
+  "BMP (24-bit RGB)": "BMP (24-бит RGB)",
+  "Xteink X4 Classic / Pro (480×800)": "Xteink X4 Classic / Pro (480×800)",
+  "No bezel": "Без рамки",
+  "Black bezel": "Чёрная рамка",
+  "White bezel": "Белая рамка"
 }
