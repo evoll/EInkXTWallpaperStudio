@@ -110,5 +110,11 @@
   "Center image": "Center image",
   "Center focus point": "Center focus point",
   "Set focus point": "Set focus point",
-  "Clear focus point": "Clear focus point"
+  "Clear focus point": "Clear focus point",
+  "Export BMP (24-bit RGB)": "Export BMP (24-bit RGB)",
+  "BMP (24-bit RGB)": "BMP (24-bit RGB)",
+  "Xteink X4 Classic / Pro (480×800)": "Xteink X4 Classic / Pro (480×800)",
+  "No bezel": "No bezel",
+  "Black bezel": "Black bezel",
+  "White bezel": "White bezel"
 }
