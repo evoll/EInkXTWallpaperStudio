@@ -18,6 +18,82 @@ OUTPUT_MODES = {
     "Spectra 6 palette": ("spectra6", 6),
     "Full-color RGB (Gallery 3 / generic)": ("rgb", 0),
 }
+
+
+def image_transform_geometry(source_size: tuple[int, int], settings: dict) -> dict:
+    """Return the image rectangle on the output screen using render_image's geometry."""
+    source_width, source_height = source_size
+    rotation = int(settings.get("rotation", 0)) % 360
+    if rotation not in (0, 90, 180, 270):
+        raise ValueError("rotation must be a multiple of 90 degrees")
+    rotated_size = (source_height, source_width) if rotation in (90, 270) else source_size
+    screen_width, screen_height = settings["size"]
+    fit_mode = settings.get("fit_mode", "Cover")
+    fit = max if fit_mode == "Cover" else min
+    factor = fit(screen_width / rotated_size[0], screen_height / rotated_size[1]) * settings.get("zoom", 100) / 100
+    rendered_width = max(1, round(rotated_size[0] * factor))
+    rendered_height = max(1, round(rotated_size[1] * factor))
+    left = round((screen_width - rendered_width) / 2 + settings.get("offset_x", 0))
+    top = round((screen_height - rendered_height) / 2 + settings.get("offset_y", 0))
+    return {
+        "left": left, "top": top,
+        "width": rendered_width, "height": rendered_height,
+        "rotated_width": rotated_size[0], "rotated_height": rotated_size[1],
+    }
+
+
+def source_point_to_screen(source_size: tuple[int, int], settings: dict, point: tuple[float, float]) -> tuple[float, float]:
+    """Map a normalized source-image point (0..1) to output-screen coordinates."""
+    source_width, source_height = source_size
+    x = float(point[0]) * max(0, source_width - 1)
+    y = float(point[1]) * max(0, source_height - 1)
+    rotation = int(settings.get("rotation", 0)) % 360
+    if rotation == 90:
+        x, y = source_height - 1 - y, x
+    elif rotation == 180:
+        x, y = source_width - 1 - x, source_height - 1 - y
+    elif rotation == 270:
+        x, y = y, source_width - 1 - x
+    geometry = image_transform_geometry(source_size, settings)
+    sx = geometry["width"] / geometry["rotated_width"]
+    sy = geometry["height"] / geometry["rotated_height"]
+    return geometry["left"] + (x + .5) * sx - .5, geometry["top"] + (y + .5) * sy - .5
+
+
+def screen_point_to_source(source_size: tuple[int, int], settings: dict, point: tuple[float, float]) -> tuple[float, float] | None:
+    """Map an output-screen point inside the visible image back to normalized source coordinates."""
+    source_width, source_height = source_size
+    geometry = image_transform_geometry(source_size, settings)
+    x, y = point
+    if not (geometry["left"] <= x < geometry["left"] + geometry["width"] and
+            geometry["top"] <= y < geometry["top"] + geometry["height"]):
+        return None
+    sx = geometry["width"] / geometry["rotated_width"]
+    sy = geometry["height"] / geometry["rotated_height"]
+    x = (x - geometry["left"] + .5) / sx - .5
+    y = (y - geometry["top"] + .5) / sy - .5
+    rotation = int(settings.get("rotation", 0)) % 360
+    if rotation == 90:
+        x, y = y, source_height - 1 - x
+    elif rotation == 180:
+        x, y = source_width - 1 - x, source_height - 1 - y
+    elif rotation == 270:
+        x, y = source_width - 1 - y, x
+    return (min(1.0, max(0.0, x / max(1, source_width - 1))),
+            min(1.0, max(0.0, y / max(1, source_height - 1))))
+
+
+def centered_offsets(settings: dict, source_size: tuple[int, int] | None = None,
+                     source_point: tuple[float, float] | None = None) -> tuple[float, float]:
+    """Return offsets to center the image, or a source point, without changing zoom."""
+    if source_point is None:
+        return 0.0, 0.0
+    if source_size is None:
+        raise ValueError("source_size is required when centering a source point")
+    point_x, point_y = source_point_to_screen(source_size, settings, source_point)
+    screen_width, screen_height = settings["size"]
+    return (settings.get("offset_x", 0) + screen_width / 2 - point_x,
+            settings.get("offset_y", 0) + screen_height / 2 - point_y)
 BAYER4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], dtype=np.float32)
 KERNELS = {
     "Floyd–Steinberg": [(1,0,7/16),(-1,1,3/16),(0,1,5/16),(1,1,1/16)],
@@ -72,12 +148,9 @@ def render_image(source: Image.Image, settings: dict, *, preview: bool = False, 
     canvas = Image.new("RGB", (width, height), bg)
     src = source.convert("RGB")
     if settings.get("rotation", 0): src = src.rotate(-int(settings["rotation"]), expand=True, resample=Image.Resampling.BICUBIC)
-    sw, sh = src.size
-    factor = (max if fit_mode == "Cover" else min)(width / sw, height / sh) * settings.get("zoom", 100) / 100
-    rw, rh = max(1, round(sw * factor)), max(1, round(sh * factor))
-    src = src.resize((rw, rh), Image.Resampling.LANCZOS)
-    x = round((width - rw) / 2 + settings.get("offset_x", 0)); y = round((height - rh) / 2 + settings.get("offset_y", 0))
-    canvas.paste(src, (x, y))
+    geometry = image_transform_geometry(source.size, settings)
+    src = src.resize((geometry["width"], geometry["height"]), Image.Resampling.LANCZOS)
+    canvas.paste(src, (geometry["left"], geometry["top"]))
     mode = settings.get("output_mode", "4 gray levels")
     kind, _ = OUTPUT_MODES.get(mode, ("gray", 4))
     if kind == "gray":

@@ -1,14 +1,16 @@
 from __future__ import annotations
 import json, os, sys, zipfile, platform, struct
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw
 from PIL.ImageQt import ImageQt
 from PySide6.QtCore import Qt, QPointF, QLocale, QTimer
 from PySide6.QtGui import QPixmap, QAction, QImage, QIcon
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QSizePolicy, QStackedWidget,
     QPushButton, QLabel, QComboBox, QSlider, QFileDialog, QMessageBox, QScrollArea, QCheckBox,
     QSpinBox, QGroupBox, QSplitter, QProgressDialog, QInputDialog)
-from .engine import DEVICE_PROFILES, OUTPUT_MODES, render_image, four_level_dither, histogram_data
+from .engine import (DEVICE_PROFILES, OUTPUT_MODES, render_image, four_level_dither,
+                     histogram_data, source_point_to_screen, screen_point_to_source,
+                     centered_offsets)
 
 APP_NAME = "EInkXT Wallpaper Studio"
 APP_VERSION = "0.5.0"
@@ -39,7 +41,7 @@ TRANSLATIONS = {
     "Пакетная обработка…":"Batch processing…", "Выход":"Exit", "Вид":"View", "Опции":"Options", "О программе":"About", "Переключить светлую/тёмную тему":"Toggle light/dark theme",
     "Открыть изображение":"Open image", "＋  Open image":"＋  Open image", "Режим экрана /\nвывода":"Output mode /\nformat", "Устройство и кадрирование":"Device & framing", "Профиль":"Profile", "Свои размеры":"Custom size",
     "Ширина":"Width", "Высота":"Height", "Ориентация":"Orientation", "Портрет":"Portrait", "Альбомная":"Landscape",
-    "Масштабирование":"Fit mode", "Повернуть 90°":"Rotate 90°", "Центрировать":"Center crop", "Сбросить кадрирование":"Reset framing", "Обработка":"Adjustments",
+    "Масштабирование":"Fit mode", "Повернуть 90°":"Rotate 90°", "Центрировать изображение":"Center image", "Центрировать точку-флаг":"Center focus point", "Установить точку-флаг":"Set focus point", "Сбросить точку-флаг":"Clear focus point", "Сбросить кадрирование":"Reset framing", "Обработка":"Adjustments",
     "Масштаб, %":"Zoom, %", "Яркость":"Brightness", "Контраст":"Contrast", "Гамма, %":"Gamma, %", "Резкость":"Sharpness",
     "Подавление шума":"Noise reduction", "Пресет":"Preset", "Пользовательский":"Custom", "Фото":"Photo", "Текст / графика":"Text / graphics",
     "Мягкий":"Soft", "Портрет":"Portrait", "Дизеринг":"Dithering", "4 уровня серого":"4 gray levels", "Сбросить обработку":"Reset adjustments",
@@ -64,7 +66,7 @@ LANGUAGE_ROLE = Qt.ItemDataRole.UserRole + 1
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__(); self.setWindowTitle(f"{APP_NAME} {APP_VERSION}"); self.resize(1280, 850); self.setMinimumSize(1000, 620); self.language_mode = "auto"; self.language = "en"; self.language_code = "en"; self.translations = {}; self.language_files = self._load_language_files(); self.theme_mode = "system"
-        self.source = None; self.source_path = None; self.rotation = 0; self.offset_x = 0.; self.offset_y = 0.; self.drag_pos = None
+        self.source = None; self.source_path = None; self.rotation = 0; self.offset_x = 0.; self.offset_y = 0.; self.drag_pos = None; self.flag_point = None
         self.last_render = None; self.dark = False; self.batch_files = []; self.crop_mode_enabled = False; self._refresh_timer = QTimer(self); self._refresh_timer.setSingleShot(True); self._refresh_timer.setInterval(90); self._refresh_timer.timeout.connect(self._render_preview)
         self._build_ui(); self._theme(); self._set_combo_language_data(); self.apply_language(); self.statusBar().showMessage(self.tr_text("Локальная обработка — изображения не отправляются в сеть"))
 
@@ -105,7 +107,10 @@ class MainWindow(QMainWindow):
         self.custom_w.valueChanged.connect(self.refresh); self.custom_h.valueChanged.connect(self.refresh); customrow.addWidget(QLabel("Width")); customrow.addWidget(self.custom_w, 1); customrow.addWidget(QLabel("Height")); customrow.addWidget(self.custom_h, 1); form.addRow("Custom size", customrow)
         self.orientation = QComboBox(); self.orientation.setMaximumWidth(300); self.orientation.addItems(["Портрет", "Альбомная"]); self.orientation.currentIndexChanged.connect(self.refresh); form.addRow("Ориентация", self.orientation)
         self.fit = QComboBox(); self.fit.setMaximumWidth(300); self.fit.addItems(["Cover", "Fit (white bars)", "Fit (black bars)"]); self.fit.currentIndexChanged.connect(self.refresh); form.addRow("Масштабирование", self.fit)
-        row = QHBoxLayout(); rot = QPushButton("↻ Повернуть 90°"); rot.clicked.connect(self.rotate); center = QPushButton("Центрировать"); center.clicked.connect(self.center_crop); row.addWidget(rot); row.addWidget(center); form.addRow(row); reset_frame = QPushButton("Сбросить кадрирование"); reset_frame.clicked.connect(self.reset_framing); form.addRow(reset_frame); self.crop_mode = QCheckBox("Enable crop / framing"); self.crop_mode.setChecked(False); self.crop_mode.toggled.connect(self.set_crop_mode); form.addRow(self.crop_mode); root.addWidget(device_group)
+        row = QHBoxLayout(); rot = QPushButton("↻ Повернуть 90°"); rot.clicked.connect(self.rotate); center = QPushButton("Центрировать изображение"); center.clicked.connect(self.center_crop); row.addWidget(rot); row.addWidget(center); form.addRow(row)
+        self.flag_mode = QCheckBox("Установить точку-флаг"); self.flag_mode.setChecked(False); self.flag_mode.toggled.connect(self.set_flag_mode); form.addRow(self.flag_mode)
+        flag_row = QHBoxLayout(); self.center_flag_button = QPushButton("Центрировать точку-флаг"); self.center_flag_button.clicked.connect(self.center_flag_point); self.center_flag_button.setEnabled(False); flag_row.addWidget(self.center_flag_button); self.clear_flag_button = QPushButton("Сбросить точку-флаг"); self.clear_flag_button.clicked.connect(self.clear_flag_point); self.clear_flag_button.setEnabled(False); flag_row.addWidget(self.clear_flag_button); form.addRow(flag_row)
+        reset_frame = QPushButton("Сбросить кадрирование"); reset_frame.clicked.connect(self.reset_framing); form.addRow(reset_frame); self.crop_mode = QCheckBox("Enable crop / framing"); self.crop_mode.setChecked(False); self.crop_mode.toggled.connect(self.set_crop_mode); form.addRow(self.crop_mode); root.addWidget(device_group)
         adjust = QGroupBox("Обработка"); af = QFormLayout(adjust)
         self.sliders = {}
         for key, title, low, high, default in [("zoom","Масштаб, %",50,400,100),("brightness","Яркость",-100,100,0),("contrast","Контраст",-100,100,0),("gamma","Гамма, %",30,300,100),("sharpness","Резкость",0,150,0),("noise_reduction","Подавление шума",0,100,0)]:
@@ -274,7 +279,7 @@ class MainWindow(QMainWindow):
         if path: self.load_image(path)
     def load_image(self,path):
         try:
-            self.source=Image.open(path).convert("RGB"); self.source_path=str(path); self.rotation=0; self.offset_x=self.offset_y=0; self.sliders["zoom"].setValue(100); self.refresh()
+            self.source=Image.open(path).convert("RGB"); self.source_path=str(path); self.rotation=0; self.offset_x=self.offset_y=0; self.flag_point=None; self.center_flag_button.setEnabled(False); self.clear_flag_button.setEnabled(False); self.sliders["zoom"].setValue(100); self.refresh()
         except Exception as e: QMessageBox.critical(self,self.tr_text("Ошибка открытия"),self.tr_text("Не удалось открыть файл:\n") + str(e))
     def device_changed(self):
         if self.combo_value(self.device) != "Custom":
@@ -282,9 +287,21 @@ class MainWindow(QMainWindow):
         self.refresh()
     def rotate(self): self.rotation=(self.rotation+90)%360; self.refresh()
     def center_crop(self):
-        """Center the image and reset zoom without changing rotation or fit mode."""
-        self.offset_x = self.offset_y = 0
-        self.sliders["zoom"].setValue(100)
+        """Center the image on the selected output screen without changing zoom."""
+        self.offset_x, self.offset_y = centered_offsets(self.settings())
+        self.refresh()
+
+    def center_flag_point(self):
+        """Move the selected source-image point to screen center at the current zoom."""
+        if self.source is None or self.flag_point is None:
+            return
+        self.offset_x, self.offset_y = centered_offsets(self.settings(), self.source.size, self.flag_point)
+        self.refresh()
+
+    def clear_flag_point(self):
+        self.flag_point = None
+        self.center_flag_button.setEnabled(False)
+        self.clear_flag_button.setEnabled(False)
         self.refresh()
 
     def reset_framing(self):
@@ -353,6 +370,8 @@ class MainWindow(QMainWindow):
             # Fast preview: render target geometry and tonal adjustments, but use
             # no error diffusion. The selected dither is applied at export time.
             img = render_image(self.source, self.settings(), preview=True)
+            if self.flag_point is not None:
+                img = self._preview_with_flag(img)
             qimg = ImageQt(img.convert("RGB")); pix = QPixmap.fromImage(qimg)
             self.preview_stack.setCurrentWidget(self.preview)
             self.preview.setPixmap(pix.scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.FastTransformation))
@@ -401,15 +420,44 @@ class MainWindow(QMainWindow):
             self.histogram.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
             Qt.TransformationMode.SmoothTransformation))
     def resizeEvent(self,event): super().resizeEvent(event); self.refresh()
+    def set_flag_mode(self, enabled):
+        self.preview.setCursor(Qt.CursorShape.CrossCursor if enabled else (Qt.CursorShape.OpenHandCursor if self.crop_mode_enabled else Qt.CursorShape.ArrowCursor))
+
+    def _preview_with_flag(self, image):
+        """Add the focus marker to preview only; exported images stay unchanged."""
+        x, y = source_point_to_screen(self.source.size, self.settings(), self.flag_point)
+        image = image.convert("RGB").copy()
+        draw = ImageDraw.Draw(image)
+        radius = max(5, round(min(image.size) / 80))
+        draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=(255, 0, 0), outline=(255, 255, 255), width=max(1, radius // 4))
+        inner = max(1, radius // 2)
+        draw.ellipse((x-inner, y-inner, x+inner, y+inner), fill=(255, 255, 255))
+        return image
+
     def set_crop_mode(self, enabled):
         self.crop_mode_enabled = bool(enabled)
-        self.preview.setCursor(Qt.CursorShape.OpenHandCursor if enabled else Qt.CursorShape.ArrowCursor)
+        if not self.flag_mode.isChecked():
+            self.preview.setCursor(Qt.CursorShape.OpenHandCursor if enabled else Qt.CursorShape.ArrowCursor)
     def mouse_down(self,event):
+        if self.flag_mode.isChecked() and self.source is not None:
+            screen_width, screen_height = self.current_size()
+            scale = min(self.preview.width() / screen_width, self.preview.height() / screen_height)
+            left = (self.preview.width() - screen_width * scale) / 2
+            top = (self.preview.height() - screen_height * scale) / 2
+            x = (event.position().x() - left) / scale
+            y = (event.position().y() - top) / scale
+            self.flag_point = screen_point_to_source(self.source.size, self.settings(), (x, y))
+            if self.flag_point is not None:
+                self.center_flag_button.setEnabled(True)
+                self.clear_flag_button.setEnabled(True)
+                self.refresh()
+            return
         if self.crop_mode_enabled and self.source is not None:
             self.drag_pos=event.position(); self.preview.setCursor(Qt.CursorShape.ClosedHandCursor)
     def mouse_up(self,event):
         self.drag_pos=None
-        self.preview.setCursor(Qt.CursorShape.OpenHandCursor if self.crop_mode_enabled else Qt.CursorShape.ArrowCursor)
+        if self.flag_mode.isChecked(): self.preview.setCursor(Qt.CursorShape.CrossCursor)
+        else: self.preview.setCursor(Qt.CursorShape.OpenHandCursor if self.crop_mode_enabled else Qt.CursorShape.ArrowCursor)
     def mouse_move(self,event):
         if not self.crop_mode_enabled or self.drag_pos is None or self.source is None: return
         w,h=self.current_size(); scale=min(self.preview.width()/w,self.preview.height()/h)
@@ -455,7 +503,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(self.tr_text("Saved: ") + path)
         except Exception as e: QMessageBox.critical(self,self.tr_text("Export error"),str(e))
     def project_data(self):
-        d=self.settings(); d["size"]=list(d["size"]); d.update({"version":2,"device":self.combo_value(self.device),"orientation":self.combo_value(self.orientation),"source_path":self.source_path,"preset":self.combo_value(self.preset)}); return d
+        d=self.settings(); d["size"]=list(d["size"]); d.update({"version":2,"device":self.combo_value(self.device),"orientation":self.combo_value(self.orientation),"source_path":self.source_path,"preset":self.combo_value(self.preset),"flag_point":list(self.flag_point) if self.flag_point is not None else None}); return d
     def save_project(self):
         path,_=QFileDialog.getSaveFileName(self,self.tr_text("Сохранить проект"),"wallpaper.xtws","EInkXT Wallpaper Studio project (*.xtws *.json)")
         if path:
@@ -469,9 +517,25 @@ class MainWindow(QMainWindow):
             for k,s in self.sliders.items():
                 if k in d:s.setValue(int(d[k]))
             src=d.get("source_path")
-            if src and Path(src).is_file(): self.load_image(src)
+            if src and Path(src).is_file(): self.source=Image.open(src).convert("RGB"); self.source_path=str(src)
+            self.flag_point=self._validated_flag_point(d.get("flag_point")); self.center_flag_button.setEnabled(self.flag_point is not None)
+            self.clear_flag_button.setEnabled(self.flag_point is not None)
             self.refresh()
         except Exception as e: QMessageBox.critical(self,self.tr_text("Ошибка проекта"),str(e))
+
+    @staticmethod
+    def _validated_flag_point(value):
+        if value is None:
+            return None
+        if not isinstance(value, (list, tuple)) or len(value) != 2:
+            return None
+        try:
+            x, y = float(value[0]), float(value[1])
+        except (TypeError, ValueError):
+            return None
+        if not (0 <= x <= 1 and 0 <= y <= 1):
+            return None
+        return (x, y)
     def batch_export(self):
         files,_=QFileDialog.getOpenFileNames(self,self.tr_text("Выберите изображения для пакетной обработки"),"",IMAGE_FILTER)
         if not files:return
