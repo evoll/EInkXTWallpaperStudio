@@ -10,7 +10,7 @@ An online editor for preparing images for E-Ink displays: https://evoll.github.i
 - Processing presets and controls for brightness, contrast, gamma, sharpness, and noise reduction.
 - Atkinson, Floyd–Steinberg, Bayer, Jarvis–Judice–Ninke, Stucki, Burkes, or no dithering.
 - Grayscale output and approximate color modes.
-- Result preview, histogram, and estimated output file size.
+- Result preview with optional bezel, histogram, and estimated output file size.
 - Export processed images as PNG, indexed BMP, 24-bit RGB BMP, and PXC.
 - Save and load shared `.xtws` projects that can be opened by the desktop application, and process images in batches.
 - Russian and English interface.
