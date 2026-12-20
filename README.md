@@ -13,6 +13,6 @@ An online editor for preparing images for E-Ink displays: https://evoll.github.i
 - Result preview with optional bezel, histogram, and estimated output file size.
 - Export processed images as PNG, indexed BMP, 24-bit RGB BMP, and PXC.
 - Save and load shared `.xtws` projects that can be opened by the desktop application, and process images in batches.
-- Russian and English interface.
+- Responsive phone and tablet layout, with Russian and English interface.
 
 Image processing runs locally in your browser; images are not uploaded to a server. Output is rendered at the full selected resolution, so exporting large images may take longer. The browser editor uses a separate rendering engine but provides the same image adjustment, framing, output modes, export formats, and batch-processing features as the desktop application. Shared `.xtws` project files can be moved between the web and desktop editors; rendering can still differ by a few pixels.
