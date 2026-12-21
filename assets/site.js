@@ -73,7 +73,11 @@
     document.documentElement.lang = lang;
     translateElement(document.body);
     const b = document.getElementById('language');
-    if (b) b.textContent = lang === 'ru' ? 'RU / EN' : 'EN / RU';
+    if (b) {
+      b.textContent = lang === 'ru' ? '🇷🇺 RU' : '🇬🇧 EN';
+      b.setAttribute('aria-label', lang === 'ru' ? 'Переключить язык' : 'Switch language');
+      b.setAttribute('title', lang === 'ru' ? 'Переключить язык' : 'Switch language');
+    }
     try { localStorage.setItem('einkxt-language', lang); } catch (_) {}
   }
   function applyTheme(theme) {
@@ -98,3 +102,4 @@
     });
   });
 })();
+
