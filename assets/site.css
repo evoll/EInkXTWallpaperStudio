@@ -5,7 +5,7 @@
 /* Processing parity controls */
 .histogram-panel{margin-top:16px;border:1px solid var(--border);border-radius:14px;padding:12px;background:var(--surface)}.histogram-title{font-size:.82rem;color:var(--muted);margin-bottom:8px}.histogram-panel canvas{display:block;width:100%;height:100px;border-radius:8px;background:#202630}.crop-toggle{display:flex!important;align-items:center;gap:8px}.crop-toggle input{width:auto!important}.focus-toggle{display:flex!important;align-items:center;gap:8px}.focus-toggle input{width:auto!important}.field input[type=range]{accent-color:var(--accent)}
 
-.histogram-panel summary{cursor:pointer;user-select:none}.histogram-panel[open] canvas{margin-top:10px}.language-switch{min-width:64px;font-weight:700}
+.histogram-panel summary{cursor:pointer;user-select:none}.histogram-panel[open] canvas{margin-top:10px}button.language-switch{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:72px;min-height:36px;padding:7px 10px;border-radius:999px;font-weight:700;letter-spacing:.02em;line-height:1;white-space:nowrap}
 
 /* Editor project controls: balanced project buttons and full-width batch action. */
 .project-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.project-actions button{width:100%;min-height:58px;white-space:normal;overflow-wrap:anywhere}.batch-wide{display:flex;width:100%;margin-top:8px;min-height:48px;white-space:normal;overflow-wrap:anywhere}.canvas-wrap .row button{min-width:0;white-space:normal;overflow-wrap:anywhere}
@@ -46,3 +46,4 @@
   .row>*{flex-basis:calc(50% - 4px)}
   .device canvas{max-width:100%;max-height:46vh}
 }
+
