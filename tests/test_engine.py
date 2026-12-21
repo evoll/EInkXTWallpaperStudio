@@ -4,7 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PIL import Image
 import numpy as np
-from xtwallpaper.engine import (four_level_dither, render_image, histogram_data,
+from xtwallpaper.engine import (four_level_dither, render_image, histogram_data, _adjust, _quantize_gray,
                                 source_point_to_screen, screen_point_to_source,
                                 centered_offsets)
 
@@ -99,5 +99,31 @@ class EngineTests(unittest.TestCase):
         self.assertAlmostEqual(screen_point[1], settings["size"][1] / 2, delta=0.5)
         self.assertEqual(settings["zoom"], zoom_before)
         self.assertEqual(centered_offsets(settings), (0.0, 0.0))
+
+    def test_adjustment_pipeline_matches_browser_byte_rounding(self):
+        src = Image.fromarray(np.array([[100, 128, 200]], dtype=np.uint8), mode="L")
+        settings = {"brightness": 10, "contrast": 20, "gamma": 125,
+                    "sharpness": 0, "noise_reduction": 0}
+        actual = np.asarray(_adjust(src, settings))[0]
+        expected = []
+        for value in (100, 128, 200):
+            value = value * 1.1
+            value = (value - 128) * 1.2 + 128
+            value = 255 * (max(0, min(255, value)) / 255) ** (1 / 1.25)
+            expected.append(int(np.rint(value)))
+        np.testing.assert_array_equal(actual, expected)
+
+    def test_median_reduction_preserves_browser_border_pixels(self):
+        values = np.full((5, 5), 255, dtype=np.uint8)
+        values[2, 2] = 0
+        src = Image.fromarray(values, mode="L")
+        out = np.asarray(_adjust(src, {"noise_reduction": 5, "sharpness": 0}))
+        self.assertEqual(int(out[2, 2]), 255)
+        self.assertEqual(int(out[0, 0]), 255)
+
+    def test_four_level_quantization_rounds_half_step_up_like_javascript(self):
+        src = Image.fromarray(np.array([[42, 43]], dtype=np.uint8), mode="L")
+        out = np.asarray(_quantize_gray(src, 4, "None"))
+        np.testing.assert_array_equal(out, [[0, 85]])
 
 if __name__ == "__main__": unittest.main()

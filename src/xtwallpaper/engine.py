@@ -1,7 +1,7 @@
 """Image preparation and output quantization for e-paper targets."""
 from __future__ import annotations
 import numpy as np
-from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+from PIL import Image
 
 # Starter dimensions only; verify exact resolution for the particular device/firmware.
 DEVICE_PROFILES = {
@@ -111,7 +111,7 @@ def _quantize_gray(image: Image.Image, levels: int, method: str) -> Image.Image:
     if levels <= 1: return Image.fromarray(np.zeros(arr.shape, dtype=np.uint8), "L")
     step = 255.0 / (levels - 1)
     if method == "None":
-        out = np.rint(arr / step) * step
+        out = np.floor(arr / step + 0.5) * step
         return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "L")
     if method == "Bayer 4×4":
         yy, xx = np.indices(arr.shape)
@@ -123,24 +123,59 @@ def _quantize_gray(image: Image.Image, levels: int, method: str) -> Image.Image:
     h, w = arr.shape
     for y in range(h):
         for x in range(w):
-            old = float(arr[y, x]); new = round(old / step) * step
+            old = float(arr[y, x]); new = np.floor(old / step + 0.5) * step
             arr[y, x] = new; error = old - new
             for dx, dy, weight in kernel:
                 nx, ny = x + dx, y + dy
                 if 0 <= nx < w and ny < h: arr[ny, nx] = np.clip(arr[ny, nx] + error * weight, 0, 255)
     return Image.fromarray(np.clip(np.rint(arr / step) * step, 0, 255).astype(np.uint8), "L")
 
+def _round_u8(values: np.ndarray) -> np.ndarray:
+    """Match Uint8ClampedArray assignment (round to nearest, ties to even)."""
+    return np.clip(np.rint(values), 0, 255).astype(np.uint8)
+
+
+def _median_interior(source: np.ndarray, radius: int) -> np.ndarray:
+    """Apply the browser editor's median window while leaving the border untouched."""
+    height, width = source.shape[:2]
+    result = source.copy()
+    if height <= radius * 2 or width <= radius * 2:
+        return result
+    windows = [source[y:height - 2 * radius + y, x:width - 2 * radius + x]
+               for y in range(2 * radius + 1) for x in range(2 * radius + 1)]
+    result[radius:height - radius, radius:width - radius] = np.median(np.stack(windows), axis=0).astype(np.uint8)
+    return result
+
+
 def _adjust(img: Image.Image, settings: dict) -> Image.Image:
-    img = ImageEnhance.Brightness(img).enhance(max(.01, 1 + settings.get("brightness", 0) / 100))
-    img = ImageEnhance.Contrast(img).enhance(max(.01, 1 + settings.get("contrast", 0) / 100))
+    """Apply the same per-pixel adjustments as the browser editor."""
+    original_mode = img.mode
+    arr = np.asarray(img, dtype=np.float64)
+    brightness = max(.01, 1 + settings.get("brightness", 0) / 100)
+    contrast = max(.01, 1 + settings.get("contrast", 0) / 100)
     gamma = max(.1, settings.get("gamma", 100) / 100)
-    arr = np.asarray(img, dtype=np.float32) / 255.0
-    img = Image.fromarray(np.clip(np.power(arr, 1 / gamma) * 255, 0, 255).astype(np.uint8), img.mode)
+    arr = arr * brightness
+    arr = (arr - 128) * contrast + 128
+    arr = 255 * np.power(np.clip(arr, 0, 255) / 255, 1 / gamma)
+    pixels = _round_u8(arr)
     noise = settings.get("noise_reduction", 0)
-    if noise: img = img.filter(ImageFilter.MedianFilter(3 if noise < 60 else 5))
+    if noise:
+        pixels = _median_interior(pixels, 1 if noise < 60 else 2)
     sharpness = settings.get("sharpness", 0)
-    if sharpness: img = ImageEnhance.Sharpness(img).enhance(1 + sharpness / 50)
-    return img
+    if sharpness and pixels.ndim >= 2 and pixels.shape[0] > 2 and pixels.shape[1] > 2:
+        source = pixels.astype(np.float64)
+        center = source[1:-1, 1:-1]
+        average = (source[1:-1, :-2] + source[1:-1, 2:] + source[:-2, 1:-1] + source[2:, 1:-1]) / 4
+        pixels = pixels.copy()
+        pixels[1:-1, 1:-1] = _round_u8(np.clip(center + (center - average) * sharpness / 50, 0, 255))
+    return Image.fromarray(pixels, mode=original_mode)
+
+
+def _grayscale_canvas(image: Image.Image) -> Image.Image:
+    """Match the web editor's rounded Rec. 601 conversion before adjustment."""
+    rgb = np.asarray(image.convert("RGB"), dtype=np.float64)
+    gray = np.floor(rgb[..., 0] * .299 + rgb[..., 1] * .587 + rgb[..., 2] * .114 + .5).astype(np.uint8)
+    return Image.fromarray(gray, mode="L")
 
 def render_image(source: Image.Image, settings: dict, *, preview: bool = False, pre_quantization: bool = False) -> Image.Image:
     """Render to the selected output profile. Set pre_quantization=True to return the adjusted image before dithering/palette quantization."""
@@ -156,7 +191,7 @@ def render_image(source: Image.Image, settings: dict, *, preview: bool = False, 
     mode = settings.get("output_mode", "4 gray levels")
     kind, _ = OUTPUT_MODES.get(mode, ("gray", 4))
     if kind == "gray":
-        img = _adjust(ImageOps.grayscale(canvas), settings)
+        img = _adjust(_grayscale_canvas(canvas), settings)
         if pre_quantization:
             return img.convert("L")
         levels = OUTPUT_MODES[mode][1]
@@ -167,7 +202,7 @@ def render_image(source: Image.Image, settings: dict, *, preview: bool = False, 
     if kind == "kaleido":
         # 16 quantization steps per RGB channel => 16^3 = 4096 possible RGB values.
         arr = np.asarray(img, dtype=np.uint16)
-        arr = np.clip(np.rint(arr / 17.0) * 17, 0, 255).astype(np.uint8)
+        arr = np.clip(np.floor(arr / 17.0 + 0.5) * 17, 0, 255).astype(np.uint8)
         return Image.fromarray(arr, "RGB")
     if kind == "spectra6":
         arr = np.asarray(img, dtype=np.float32).reshape(-1, 3)
