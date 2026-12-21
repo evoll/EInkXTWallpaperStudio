@@ -13,7 +13,7 @@ from .engine import (DEVICE_PROFILES, OUTPUT_MODES, render_image, four_level_dit
                      centered_offsets)
 
 APP_NAME = "EInkXT Wallpaper Studio"
-APP_VERSION = "0.5.1"
+APP_VERSION = "0.5.2"
 PROJECT_WEBSITE = "https://evoll.github.io/EInkXTWallpaperStudio/"
 PROJECT_REPOSITORY = "https://github.com/evoll/EInkXTWallpaperStudio"
 IMAGE_FILTER = "Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff *.gif)"
@@ -136,11 +136,16 @@ class MainWindow(QMainWindow):
         self.empty_prompt = QLabel("Open an image from File menu, or click below"); self.empty_prompt.setAlignment(Qt.AlignmentFlag.AlignCenter); empty_layout.addWidget(self.empty_prompt)
         self.empty_open_btn = QPushButton("＋  Open image"); self.empty_open_btn.setMaximumWidth(260); self.empty_open_btn.clicked.connect(self.open_image); empty_layout.addWidget(self.empty_open_btn, 0, Qt.AlignmentFlag.AlignHCenter); empty_layout.addStretch(1)
         self.preview_stack.addWidget(empty)
-        self.preview = QLabel(); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter); self.preview.setMinimumSize(160, 180); self.preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored); self.preview.setStyleSheet("border:1px solid #525966;border-radius:12px;")
+        self.preview = QLabel(); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter); self.preview.setMinimumSize(1, 1); self.preview.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.preview.mousePressEvent = self.mouse_down; self.preview.mouseMoveEvent = self.mouse_move; self.preview.mouseReleaseEvent = self.mouse_up; self.preview.wheelEvent = self.wheel
-        self.preview_stack.addWidget(self.preview); self.preview_stack.setCurrentWidget(empty)
-        self.preview_frame=QFrame(); self.preview_frame_layout=QVBoxLayout(self.preview_frame); self.preview_frame_layout.setContentsMargins(0,0,0,0); self.preview_frame_layout.addWidget(self.preview_stack); self.apply_preview_bezel()
-        rv.addWidget(self.preview_frame, 1); self.histogram = QLabel(); self.histogram.setFixedHeight(95); self.histogram.setAlignment(Qt.AlignmentFlag.AlignCenter); rv.addWidget(self.histogram); self.histogram.hide(); splitter.addWidget(right); splitter.setChildrenCollapsible(False); splitter.setSizes([420, 830]); splitter.setStretchFactor(0, 0); splitter.setStretchFactor(1, 1); splitter.setHandleWidth(5)
+        self.preview_area = QWidget(); self.preview_area.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.preview_area_layout = QVBoxLayout(self.preview_area); self.preview_area_layout.setContentsMargins(0, 0, 0, 0); self.preview_area_layout.setSpacing(0); self.preview_area_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview_frame = QFrame(); self.preview_frame.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.preview_frame_layout = QVBoxLayout(self.preview_frame); self.preview_frame_layout.setContentsMargins(0, 0, 0, 0); self.preview_frame_layout.setSpacing(0); self.preview_frame_layout.addWidget(self.preview)
+        self.preview_area_layout.addWidget(self.preview_frame, 0, Qt.AlignmentFlag.AlignCenter)
+        self.preview_pixmap = None
+        self.preview_stack.addWidget(self.preview_area); self.preview_stack.setCurrentWidget(empty); self.apply_preview_bezel()
+        rv.addWidget(self.preview_stack, 1); self.histogram = QLabel(); self.histogram.setFixedHeight(95); self.histogram.setAlignment(Qt.AlignmentFlag.AlignCenter); rv.addWidget(self.histogram); self.histogram.hide(); splitter.addWidget(right); splitter.setChildrenCollapsible(False); splitter.setSizes([420, 830]); splitter.setStretchFactor(0, 0); splitter.setStretchFactor(1, 1); splitter.setHandleWidth(5)
         self.setAcceptDrops(True)
 
     def _load_language_files(self):
@@ -381,8 +386,9 @@ class MainWindow(QMainWindow):
             if self.flag_point is not None:
                 img = self._preview_with_flag(img)
             qimg = ImageQt(img.convert("RGB")); pix = QPixmap.fromImage(qimg)
-            self.preview_stack.setCurrentWidget(self.preview)
-            self.preview.setPixmap(pix.scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.FastTransformation))
+            self.preview_pixmap = pix
+            self.preview_stack.setCurrentWidget(self.preview_area)
+            self._fit_preview_pixmap()
             w, h = img.size
             estimate = self.estimate_export_size(w, h)
             self.statusBar().showMessage(f"{w} × {h} px · {self.combo_value(self.output_mode)} · {self.combo_value(self.dither)} · {self.tr_text('Примерный размер файла')}: {estimate} · {self.tr_text('Предпросмотр; дизеринг применяется при экспорте')} · {self.source_path or ''}")
@@ -453,12 +459,37 @@ class MainWindow(QMainWindow):
         if bezel == "black":
             self.preview_frame_layout.setContentsMargins(14, 14, 14, 14)
             self.preview_frame.setStyleSheet("QFrame { background: #11151b; border: 1px solid #303741; border-radius: 20px; }")
+            self.preview_area.setStyleSheet("background: #f2f3f5;")
         elif bezel == "white":
             self.preview_frame_layout.setContentsMargins(14, 14, 14, 14)
             self.preview_frame.setStyleSheet("QFrame { background: #eef0f3; border: 1px solid #c9cdd3; border-radius: 20px; }")
+            self.preview_area.setStyleSheet("background: #20242a;")
         else:
             self.preview_frame_layout.setContentsMargins(0, 0, 0, 0)
             self.preview_frame.setStyleSheet("QFrame { background: transparent; border: none; }")
+            self.preview_area.setStyleSheet("background: transparent;")
+        if getattr(self, "preview_pixmap", None) is not None:
+            self._fit_preview_pixmap()
+
+    def _fit_preview_pixmap(self):
+        """Size the device frame around the output image, not around the preview pane."""
+        pixmap = getattr(self, "preview_pixmap", None)
+        if pixmap is None or pixmap.isNull():
+            return
+        available = self.preview_area.size()
+        margins = self.preview_frame_layout.contentsMargins()
+        bezel = {"No bezel":"none", "Black bezel":"black", "White bezel":"white"}.get(self.combo_value(self.preview_bezel), "black")
+        border = 2 if bezel != "none" else 0
+        max_width = max(1, available.width() - margins.left() - margins.right() - border)
+        max_height = max(1, available.height() - margins.top() - margins.bottom() - border)
+        screen = pixmap.size().scaled(max_width, max_height, Qt.AspectRatioMode.KeepAspectRatio)
+        fitted = pixmap.scaled(screen, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.FastTransformation)
+        self.preview.setFixedSize(fitted.size())
+        self.preview.setPixmap(fitted)
+        self.preview_frame.setFixedSize(
+            fitted.width() + margins.left() + margins.right() + border,
+            fitted.height() + margins.top() + margins.bottom() + border,
+        )
     def mouse_down(self,event):
         if self.flag_mode.isChecked() and self.source is not None:
             screen_width, screen_height = self.current_size()
@@ -660,3 +691,4 @@ class MainWindow(QMainWindow):
 def main():
     app=QApplication(sys.argv); app.setApplicationName(APP_NAME); app.setWindowIcon(QIcon(str(resource_path("assets/EInkXTWallpaperStudio-app.ico")))); window=MainWindow(); window.showMaximized(); sys.exit(app.exec())
 if __name__=="__main__": main()
+
