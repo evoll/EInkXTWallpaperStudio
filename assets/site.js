@@ -74,7 +74,10 @@
     translateElement(document.body);
     const b = document.getElementById('language');
     if (b) {
-      b.textContent = lang === 'ru' ? '🇷🇺 RU' : '🇬🇧 EN';
+      const flag = lang === 'ru'
+        ? '<svg class="language-flag" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" rx="2" fill="#fff"/><path d="M0 6.67h30v6.66H0z" fill="#0039a6"/><path d="M0 13.33h30V20H0z" fill="#d52b1e"/></svg>'
+        : '<svg class="language-flag" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" rx="2" fill="#012169"/><path d="M0 0l30 20M30 0L0 20" stroke="#fff" stroke-width="5"/><path d="M0 0l30 20M30 0L0 20" stroke="#c8102e" stroke-width="2"/><path d="M15 0v20M0 10h30" stroke="#fff" stroke-width="7"/><path d="M15 0v20M0 10h30" stroke="#c8102e" stroke-width="3"/></svg>';
+      b.innerHTML = flag + '<span class="language-code">' + (lang === 'ru' ? 'RU' : 'EN') + '</span>';
       b.setAttribute('aria-label', lang === 'ru' ? 'Переключить язык' : 'Switch language');
       b.setAttribute('title', lang === 'ru' ? 'Переключить язык' : 'Switch language');
     }
