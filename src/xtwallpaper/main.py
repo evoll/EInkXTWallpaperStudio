@@ -534,7 +534,7 @@ class MainWindow(QMainWindow):
         if not path:return
         if not Path(path).suffix: path += f".{ext}"
         try:
-            img=render_image(self.source,self.settings(), preview=False)
+            img=render_image(self.source,self.settings(), preview=False, pre_quantization=(fmt == "PXC"))
             if fmt == "PXC":
                 self._save_pxc(img, path, self.combo_value(self.dither))
             elif fmt == "PNG":
@@ -543,17 +543,8 @@ class MainWindow(QMainWindow):
             elif fmt == "BMP24":
                 img.convert("RGB").save(path, format="BMP")
             else:
-                mode=self.combo_value(self.output_mode)
-                if mode == "4 gray levels":
-                    self._save_indexed_bmp(img, path, [(0,0,0),(85,85,85),(170,170,170),(255,255,255)])
-                elif mode == "16 gray levels":
-                    self._save_indexed_bmp(img, path, [(v,v,v) for v in range(0,256,17)])
-                elif mode == "256 gray levels (8-bit PNG)":
-                    self._save_indexed_bmp(img, path, [(v,v,v) for v in range(256)])
-                elif mode == "Spectra 6 palette":
-                    self._save_indexed_bmp(img, path, [(0,0,0),(255,255,255),(220,0,0),(255,230,0),(0,80,200),(0,150,70)], color_distance=True)
-                else:
-                    img.convert("RGB").save(path,format="BMP")
+                from .formats import save_bmp_for_mode
+                save_bmp_for_mode(img, path, self.combo_value(self.output_mode))
             self.statusBar().showMessage(self.tr_text("Saved: ") + path)
         except Exception as e: QMessageBox.critical(self,self.tr_text("Export error"),str(e))
     def project_data(self):
@@ -659,19 +650,22 @@ class MainWindow(QMainWindow):
         if not folder:return
         fmt,ok=QInputDialog.getItem(self,self.tr_text("Export format"),self.tr_text("Format"),["PNG","BMP","BMP (24-bit RGB)","PXC"],0,False)
         if not ok:return
-        settings=self.settings(); progress=QProgressDialog(self.tr_text("Обработка изображений…"),self.tr_text("Отмена"),0,len(files),self); progress.setWindowModality(Qt.WindowModality.WindowModal); done=0; errors=[]
+        settings=self.settings(); reserved=set(); progress=QProgressDialog(self.tr_text("Обработка изображений…"),self.tr_text("Отмена"),0,len(files),self); progress.setWindowModality(Qt.WindowModality.WindowModal); done=0; errors=[]
         for i,path in enumerate(files):
             if progress.wasCanceled():break
             try:
-                with Image.open(path) as im: result=render_image(im.convert("RGB"),settings)
-                extension="bmp" if fmt.startswith("BMP") else fmt.lower(); name=Path(path).stem+f"_wallpaper.{extension}"; dest=Path(folder)/name
+                with Image.open(path) as im: result=render_image(im.convert("RGB"),settings, pre_quantization=(fmt=="PXC"))
+                extension="bmp" if fmt.startswith("BMP") else fmt.lower(); name=Path(path).stem+"_wallpaper";
+                from .formats import unique_output_path
+                dest=Path(unique_output_path(folder, name, extension, reserved))
                 if fmt=="PNG":
                     from .formats import save_png_for_mode
                     save_png_for_mode(result, str(dest), settings.get("output_mode", "4 gray levels"))
                 elif fmt=="PXC": self._save_pxc(result, str(dest), settings.get("dither", "Atkinson"))
                 elif fmt=="BMP (24-bit RGB)": result.convert("RGB").save(dest,format="BMP")
-                elif settings.get("output_mode") == "4 gray levels": self._save_indexed_bmp(result, str(dest), [(0,0,0),(85,85,85),(170,170,170),(255,255,255)])
-                else: result.convert("RGB").save(dest,format="BMP")
+                else:
+                    from .formats import save_bmp_for_mode
+                    save_bmp_for_mode(result, str(dest), settings.get("output_mode", "4 gray levels"))
                 done+=1
             except Exception as e: errors.append(f"{Path(path).name}: {e}")
             progress.setValue(i+1); QApplication.processEvents()
