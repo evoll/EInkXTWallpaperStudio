@@ -67,6 +67,37 @@ def save_pxc(image: Image.Image, path: str, dither: str = "Floyd–Steinberg") -
         f.write(payload)
 
 
+def save_bmp_for_mode(image: Image.Image, path: str, mode: str) -> None:
+    """Save BMP in the selected palette mode, preserving indexed output where supported."""
+    palettes = {
+        "4 gray levels": ([(0, 0, 0), (85, 85, 85), (170, 170, 170), (255, 255, 255)], False),
+        "16 gray levels": ([(v, v, v) for v in range(0, 256, 17)], False),
+        "256 gray levels (8-bit PNG)": ([(v, v, v) for v in range(256)], False),
+        "Spectra 6 palette": ([(0, 0, 0), (255, 255, 255), (220, 0, 0), (255, 230, 0), (0, 80, 200), (0, 150, 70)], True),
+    }
+    palette = palettes.get(mode)
+    if palette is None:
+        image.convert("RGB").save(path, format="BMP")
+        return
+    colors, color_distance = palette
+    save_indexed_bmp(image, path, colors, color_distance=color_distance)
+
+
+def unique_output_path(folder: str, stem: str, extension: str, reserved: set[str] | None = None) -> str:
+    """Allocate a unique output path without replacing an existing batch result."""
+    from pathlib import Path
+    directory = Path(folder)
+    reserved = reserved if reserved is not None else set()
+    suffix = extension if extension.startswith(".") else f".{extension}"
+    candidate = directory / f"{stem}{suffix}"
+    index = 2
+    while candidate.exists() or str(candidate.resolve()).casefold() in reserved:
+        candidate = directory / f"{stem}_{index}{suffix}"
+        index += 1
+    reserved.add(str(candidate.resolve()).casefold())
+    return str(candidate)
+
+
 def save_png_for_mode(image: Image.Image, path: str, mode: str) -> None:
     """Save PNG with a bit depth/palette appropriate for the selected output profile."""
     if mode == "4 gray levels":
