@@ -2,7 +2,7 @@ import sys, tempfile, struct, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from PIL import Image
-from xtwallpaper.formats import save_pxc, save_indexed_bmp, save_png_for_mode
+from xtwallpaper.formats import save_pxc, save_indexed_bmp, save_png_for_mode, save_bmp_for_mode, unique_output_path
 
 class ExportFormatTests(unittest.TestCase):
     def test_pxc_header_and_size_x4(self):
@@ -48,5 +48,33 @@ class ExportFormatTests(unittest.TestCase):
         self.assertEqual(data[:2], b"BM")
         self.assertEqual(struct.unpack_from("<H", data, 28)[0], 4)
         self.assertEqual(struct.unpack_from("<I", data, 30)[0], 0)
+
+    def test_selected_bmp_modes_keep_indexed_palette_depth(self):
+        image = Image.new("RGB", (9, 3), (170, 170, 170))
+        modes = {
+            "4 gray levels": 4,
+            "16 gray levels": 4,
+            "256 gray levels (8-bit PNG)": 8,
+            "Spectra 6 palette": 4,
+        }
+        with tempfile.TemporaryDirectory() as td:
+            for mode, expected_bpp in modes.items():
+                path = Path(td) / f"{mode}.bmp"
+                save_bmp_for_mode(image, str(path), mode)
+                data = path.read_bytes()
+                self.assertEqual(struct.unpack_from("<H", data, 28)[0], expected_bpp, mode)
+                self.assertEqual(struct.unpack_from("<I", data, 30)[0], 0, mode)
+
+    def test_batch_path_allocator_keeps_duplicate_stems_distinct(self):
+        with tempfile.TemporaryDirectory() as td:
+            reserved = set()
+            first = unique_output_path(td, "wallpaper_wallpaper", "bmp", reserved)
+            second = unique_output_path(td, "wallpaper_wallpaper", ".bmp", reserved)
+            Path(first).write_bytes(b"first")
+            third = unique_output_path(td, "wallpaper_wallpaper", "bmp", reserved)
+        self.assertNotEqual(first, second)
+        self.assertNotEqual(first, third)
+        self.assertNotEqual(second, third)
+        self.assertEqual(Path(first).read_bytes(), b"first")
 
 if __name__ == "__main__": unittest.main()
