@@ -72,9 +72,11 @@ class ExportFormatTests(unittest.TestCase):
             second = unique_output_path(td, "wallpaper_wallpaper", ".bmp", reserved)
             Path(first).write_bytes(b"first")
             third = unique_output_path(td, "wallpaper_wallpaper", "bmp", reserved)
+            self.assertEqual(Path(first).read_bytes(), b"first")
+            self.assertTrue(Path(second).name.endswith("_2.bmp"))
+            self.assertTrue(Path(third).name.endswith("_3.bmp"))
         self.assertNotEqual(first, second)
         self.assertNotEqual(first, third)
         self.assertNotEqual(second, third)
-        self.assertEqual(Path(first).read_bytes(), b"first")
 
 if __name__ == "__main__": unittest.main()
