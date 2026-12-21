@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - name: Check editor JavaScript syntax
+        run: node --check assets/editor.js && node --check assets/site.js
       - uses: actions/configure-pages@v6
       - uses: actions/jekyll-build-pages@v1
         with:
